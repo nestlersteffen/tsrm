@@ -17,5 +17,5 @@
 Summary method for tsrm objects
 }
 \seealso{
-[glmm()], [coef.tsrm()], [vcov.tsrm()]
+[tsrm()], [coef.tsrm()], [vcov.tsrm()]
 }

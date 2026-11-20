@@ -83,7 +83,7 @@ htsrm <- function( formula = NULL, g_var = NULL, p_var = NULL,
 
 	if ( debug ) {
 		result <- list( parm_table=parm_table, parm_list=parm_list, data_list=data_list, 
-			args_list=args_list, names_list=names_list, htsrm_data=htsrm_data )
+			args_list=args_list, names_list=names_list, data=htsrm_data )
 		return( result )
 	}
 
@@ -101,7 +101,7 @@ htsrm <- function( formula = NULL, g_var = NULL, p_var = NULL,
   	}
   
 	#- finally...
-	result <- c( result, model="htsrm", list( names_list=names_list, names_y=names_y ) ) 
+	result <- c( result, model="htsrm", list( data=htsrm_data, names_list=names_list, names_y=names_y ) ) 
 	class( result ) <- "tsrm"
   	return( result )
 }

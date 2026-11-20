@@ -275,8 +275,8 @@ tsrm_bayes_update_sigmat <- function(  data_list=NULL, args_list=NULL,
 		
 	#- generate draw:
 	PHI_T <- matrix(0, 6, 6)
-	PHI_T[1,1] <- 1/rgamma(1, nut + 0.5*sum_nt, bt + 0.5*RES_1 )
-	PHI_T[2,2] <- 1/rgamma(1, nut + 0.5*sum_nt, bt + 0.5*RES_2 )
+	PHI_T[1,1] <- 1/rgamma(1, at + 0.5*sum_nt, bt + 0.5*RES_1 )
+	PHI_T[2,2] <- 1/rgamma(1, at + 0.5*sum_nt, bt + 0.5*RES_2 )
 	# PHI_T[3:4,3:4] <- PHI_T[5:6,5:6] <- MCMCpack::riwish( nut + 2*sum_nt, St + RES_A )
 	A_draw <- MCMCpack::riwish( nut + 2*sum_nt, St + RES_A )
 	PHI_T[3,3] <- A_draw[1,1]; PHI_T[5,5] <- A_draw[2,2]

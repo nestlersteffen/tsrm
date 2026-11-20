@@ -1,14 +1,14 @@
 
-#' Extract Model Coefficients from a glmmX Object
+#' Extract Model Coefficients from a tsrm Object
 #'
 #' Returns the estimated coefficients of a fitted TSRM or SRM.
 #'
-#' @param object A fitted model object of class `"glmmX"`.
+#' @param object A fitted model object of class "tsrm"
 #' @param ... Currently not used.
 #'
 #' @return A named numeric vector of all model estimates.
 #'
-#' @seealso [glmm()], [vcov.tsrm()], [summary.tsrm()]
+#' @seealso [tsrm()], [srm()], [htsrm()], [vcov.tsrm()], [summary.tsrm()]
 #' @export
 
 coef.tsrm  <- function(object, ...)
@@ -22,7 +22,7 @@ coef.tsrm  <- function(object, ...)
 #' @param digits Number of digits to display
 #' @param ... Further arguments passed to or from other methods
 #'
-#' @seealso [glmm()], [coef.tsrm()], [vcov.tsrm()]
+#' @seealso [tsrm()], [coef.tsrm()], [vcov.tsrm()]
 #' @export
 
 summary.tsrm <- function( object, digits = 3L, ...)
@@ -35,7 +35,7 @@ summary.tsrm <- function( object, digits = 3L, ...)
 #' Returns the variance-covariance matrix of the estimated 
 #' coefficients of a fitted TSRM or SRM.
 #'
-#' @param object A fitted model object of class `"tsrm"`.
+#' @param object A fitted model object of class `"tsrm"`
 #' @param ... Currently not used.
 #'
 #' @return A symmetric numeric matrix. Row and column names match 

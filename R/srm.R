@@ -83,7 +83,7 @@ srm <- function( formula = NULL, g_var = NULL, p_var = NULL, d_var = NULL,
 
 	if ( debug ) {
 		result <- list( parm_table=parm_table, parm_list=parm_list, data_list=data_list, 
-			args_list=args_list, names_list=names_list, srm_data=srm_data )
+			args_list=args_list, names_list=names_list, data=srm_data )
 		return( result )
 	}
 
@@ -101,7 +101,7 @@ srm <- function( formula = NULL, g_var = NULL, p_var = NULL, d_var = NULL,
   	}
   
 	#- finally...
-	result <- c( result, model="srm", list( names_list=names_list, names_y=names_y ) ) 
+	result <- c( result, model="srm", list( data=srm_data, names_list=names_list, names_y=names_y ) ) 
 	class( result ) <- "tsrm"
   	return( result )
 }

@@ -2,12 +2,12 @@
 % Please edit documentation in R/tsrm-methods.R
 \name{coef.tsrm}
 \alias{coef.tsrm}
-\title{Extract Model Coefficients from a glmmX Object}
+\title{Extract Model Coefficients from a tsrm Object}
 \usage{
 \method{coef}{tsrm}(object, ...)
 }
 \arguments{
-\item{object}{A fitted model object of class `"glmmX"`.}
+\item{object}{A fitted model object of class "tsrm"}
 
 \item{...}{Currently not used.}
 }
@@ -18,5 +18,5 @@ A named numeric vector of all model estimates.
 Returns the estimated coefficients of a fitted TSRM or SRM.
 }
 \seealso{
-[glmm()], [vcov.tsrm()], [summary.tsrm()]
+[tsrm()], [srm()], [htsrm()], [vcov.tsrm()], [summary.tsrm()]
 }

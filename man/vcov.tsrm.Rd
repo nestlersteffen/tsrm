@@ -7,7 +7,7 @@
 \method{vcov}{tsrm}(object, ...)
 }
 \arguments{
-\item{object}{A fitted model object of class `"tsrm"`.}
+\item{object}{A fitted model object of class `"tsrm"`}
 
 \item{...}{Currently not used.}
 }
