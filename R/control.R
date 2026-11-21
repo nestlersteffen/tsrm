@@ -17,7 +17,7 @@ make_args_list <- function(
 	step_min = 2.2e-10,
 	x_tol = 1.5e-8,
 	verbose = TRUE,
-	nlminb_list = list(),
+	nlminb_args = list(),
 	mcmc_args = list(),
 	raneffs_type = "EB",
 	no_pvs = 50,
@@ -36,8 +36,8 @@ make_args_list <- function(
 		stop("'mcmc_args' has to be a list.") 
 	}
 
-	if( !is.list( nlminb_list ) ) {
-		stop("'nlminb_list' has to be a list.") 
+	if( !is.list( nlminb_args ) ) {
+		stop("'nlminb_args' has to be a list.") 
 	}
 
 	if ( method %in% c( "ml", "cml" ) ) with_reml <- FALSE
@@ -67,8 +67,8 @@ make_args_list <- function(
 		if ( verbose ) { default_list$trace = 1 }
 		
 		#- add to final list:
-		nlminb_ctrl <- c( nlminb_list, 
-        	default_list[ !( names( default_list ) %in% names( nlminb_list ) ) ] )
+		nlminb_args <- c( nlminb_args, 
+        	default_list[ !( names( default_list ) %in% names( nlminb_args ) ) ] )
 	}
 
 	#- make args for Bayes:
@@ -107,7 +107,7 @@ make_args_list <- function(
 		starts = starts,
 		large = large,
 		type_ses = type_ses,
-		nlminb_ctrl = nlminb_ctrl,
+		nlminb_ctrl = nlminb_args,
 		mcmc_args = mcmc_args,
 		raneffs_type = raneffs_type,
 		no_pvs = no_pvs )
