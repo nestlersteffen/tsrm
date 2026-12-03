@@ -23,7 +23,7 @@ get_ses_beta_singlegroup <- function( parm_list=NULL, parm_table_covs=NULL,
 	A <- crossprod( X, B )
 
 	#- Satterthwaite?
-	if ( args_list$type_ses == "Satterthwaite") {
+	if ( args_list$type_ses == "sw") {
 		
 		#- compute gradient components
   		NP  	 <- max( parm_table_covs$index)
@@ -72,7 +72,7 @@ get_ses_beta_singlegroup <- function( parm_list=NULL, parm_table_covs=NULL,
 		    out[,,index_nn+1] <- out[,,index_nn+1] + tcrossprod( pre%*%tmp, pre )
 		}
 
-	} else if ( args_list$type_ses == "Standard" ) { 
+	} else if ( args_list$type_ses == "default" ) { 
 		out <- array( 0, dim = c( ncol( A ), nrow(A), 1 ) )
 		out[,,1] <- A
 	}
@@ -196,7 +196,7 @@ get_ses <- function( parm=NULL, parm_table=NULL, parm_list=NULL, data_list=NULL,
 	parm_table_beta$z   <- with( parm_table_beta, est/se )
 	
 	#- for the p-value we use the standard test or the Sattertwhaite approximation
-	if ( args_list$type_ses == "Satterthwaite" ) {
+	if ( args_list$type_ses == "sw" ) {
 		
 		p    <- ncol(X)
 		cmat <- diag(1,p) 
@@ -215,7 +215,7 @@ get_ses <- function( parm=NULL, parm_table=NULL, parm_list=NULL, data_list=NULL,
 	   parm_table_beta$p   <- 2*pt(-abs( parm_table_beta$z), df=abs(dfs) )
 	   parm_table_covs$dfs <- rep( 1, nrow( parm_table_covs) )
 	
-	} else if ( args_list$type_ses == "Standard" ) { 
+	} else if ( args_list$type_ses == "default" ) { 
 	
 		parm_table_beta$p  <- 2 * pnorm( -abs( parm_table_beta$z ) )  
 	

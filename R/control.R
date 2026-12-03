@@ -6,7 +6,7 @@ make_args_list <- function(
 	random_group = FALSE,
 	fixed_group = FALSE,
 	constrained = FALSE,
-	type_ses = "Standard",
+	type_ses = "default", # sw = Satterthwaite
 	n_threads = 1L,
 	starts = "none",
 	large = FALSE,
@@ -50,6 +50,10 @@ make_args_list <- function(
 	# 	use_rcpp <- FALSE
 	# 	large    <- FALSE
 	# }
+
+	if ( constrained & type_ses != "default" ) {
+		stop("'constrained' only available with 'default' standard errors.")
+	}
 
 	#- make args for ML estimation:
 	if ( method %in% c("ml", "reml", "cml", "creml" ) ) {
