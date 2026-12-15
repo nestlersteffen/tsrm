@@ -1,9 +1,37 @@
 
+get_cr2_meat <- function( clusters, B, X, V, ey, PHI, tol = 1e-10 ) {
+    
+	# arguments:
+	# B = iV%*%X in a rr-group
+	# X = predictor matrix in rr-group
+	# V = covariance matrix of all judgments in the group
+	# PHI = solve( t(X)%*%iV%*%X ) across all groups...!!!!
+
+    #- initialize empty MEAT matrix:
+    M <- matrix( 0, ncol(X), ncol(X) )
+    
+    #- compute the sum across person/dyad clusters:
+    for ( idx in clusters ) {
+        Vcc <- V[idx, idx, drop = FALSE]
+        Xc  <- X[idx, , drop = FALSE]
+        D   <- chol( Vcc )                          # t(D) %*% D = Vcc
+        C   <- D %*% ( Vcc - Xc %*% PHI %*% t(Xc) ) %*% t(D)
+        ev  <- eigen( C, symmetric = TRUE )
+        d   <- ifelse( ev$values > tol, 1 / sqrt( ev$values ), 0 )   # Pseudoinverse
+        Cmh <- ev$vectors %*% ( d * t( ev$vectors ) )
+        A   <- t(D) %*% Cmh %*% D
+        u   <- crossprod( B[idx, , drop = FALSE], A %*% ey[idx] )
+        M   <- M + tcrossprod( u )
+    }
+    return( M )
+
+}
+
 get_ses_beta_singlegroup <- function( parm_list=NULL, parm_table_covs=NULL, 
-	np=NULL, nd=NULL, nt=NULL, 
-	X=NULL, Zg=NULL, Zp=NULL, Zd=NULL, Zt=NULL, 
+	np=NULL, nd=NULL, nt=NULL, nv=NULL, 
+	y=NULL, X=NULL, Zg=NULL, Zp=NULL, Zd=NULL, Zt=NULL, 
 	perm_p=NULL, perm_d=NULL, perm_t=NULL,
-	SIGMA_G=NULL, SIGMA_P=NULL, SIGMA_D=NULL, SIGMA_T=NULL, 
+	BETA=NULL, SIGMA_G=NULL, SIGMA_P=NULL, SIGMA_D=NULL, SIGMA_T=NULL, 
 	args_list=FALSE, sigma_derivatives=NULL )
 {
 	#- compute V and iV:
@@ -72,9 +100,31 @@ get_ses_beta_singlegroup <- function( parm_list=NULL, parm_table_covs=NULL,
 		    out[,,index_nn+1] <- out[,,index_nn+1] + tcrossprod( pre%*%tmp, pre )
 		}
 
+	} else if ( args_list$type_ses == "cr0" ) {
+
+		# compute the group-specific residual:
+		ey <- as.vector( y - X%*%BETA ) 
+
+		# compute mask matrices for persons and dyads (which entries in y are correlated )
+		JP <- ( diag( 1, np ) %x% matrix( 1, nv*2, nv*2 ) )[perm_p, perm_p]
+		JD <- ( diag( 1, nd ) %x% matrix( 1, nv*2, nv*2 ) )[perm_d, perm_d]
+
+		# get matrix S:
+		S  <- Zp %*% JP %*% t( Zp ) - Zd %*% JD %*% t( Zd )
+		
+		# compute the meat matrix:
+		M <- crossprod( B, ( tcrossprod( ey ) * S ) %*% B )
+
+		# save in array:
+		out <- array( 0, dim = c( ncol( A ), nrow(A), 2 ) )
+		out[,,1] <- A
+		out[,,2] <- M
+	
 	} else if ( args_list$type_ses == "default" ) { 
+		
 		out <- array( 0, dim = c( ncol( A ), nrow(A), 1 ) )
 		out[,,1] <- A
+	
 	}
 	
 	return( out )
@@ -123,6 +173,8 @@ get_ses <- function( parm=NULL, parm_table=NULL, parm_list=NULL, data_list=NULL,
 	parm_table_covs$se  <- ses_covs
 	parm_table_covs$z   <- with( parm_table_covs, est/se )   
 	parm_table_covs$p   <- 2 * pnorm( -abs( parm_table_covs$z ) )
+	parm_table_covs$lCI <- parm_table_covs$est - 1.96*parm_table_covs$se
+	parm_table_covs$uCI <- parm_table_covs$est + 1.96*parm_table_covs$se 
 
 	#- now we compute the standard errors for the fixed effects:
   	groupinfo <- data_list[["groupinfo"]]
@@ -177,19 +229,19 @@ get_ses <- function( parm=NULL, parm_table=NULL, parm_list=NULL, data_list=NULL,
 
 		#- compute betas in groups
 		result[[ ng ]] <- get_ses_beta_singlegroup( parm_list=parm_list,
-			parm_table_covs=parm_table_covs,np=np, nd=nd, nt=nt, X=X[idx1:idx2,], 
-			Zg=Zg_ng, Zp=Zp[idx1:idx2,], Zd=Zd[idx1:idx2,], Zt=Zt_ng,
-			perm_p=perm_p, perm_d=perm_d, perm_t=perm_t,
-			SIGMA_G=SIGMA_G, SIGMA_P=SIGMA_P, SIGMA_D=SIGMA_D, SIGMA_T=SIGMA_T, 
+			parm_table_covs=parm_table_covs,np=np, nd=nd, nt=nt, nv=nv,
+			y=y[idx1:idx2], X=X[idx1:idx2,], Zg=Zg_ng, Zp=Zp[idx1:idx2,], Zd=Zd[idx1:idx2,], 
+			Zt=Zt_ng, perm_p=perm_p, perm_d=perm_d, perm_t=perm_t,
+			BETA=BETA, SIGMA_G=SIGMA_G, SIGMA_P=SIGMA_P, SIGMA_D=SIGMA_D, SIGMA_T=SIGMA_T, 
 			args_list=args_list, sigma_derivatives=sigma_derivatives )
 	}
 
 	#- compute sum of matrices:
 	result <- Reduce( "+", lapply( result, function( x ) x ) )
 	
-	#- compute A and its inverse:
-	A <- result[,,1]
-	vcov_beta <- base::solve( A )
+	#- compute standard errors:
+	BREAD <- base::solve( result[,,1] )
+	vcov_beta <- if ( args_list$type_ses == "default" ) BREAD else BREAD %*% result[,,2] %*% BREAD
 	ses_beta  <- sqrt( diag( vcov_beta ) )
 	parm_table_beta$est <- parm[idx]
 	parm_table_beta$se  <- ses_beta
@@ -212,20 +264,22 @@ get_ses <- function( parm=NULL, parm_table=NULL, parm_list=NULL, data_list=NULL,
 	      	dfs[pp] <- (2*(t(cvec)%*%vcov_beta%*%cvec)^2)/(t(gr)%*%vcov_covs%*%gr)
 	   } 
 	   parm_table_beta$dfs <- dfs
-	   parm_table_beta$p   <- 2*pt(-abs( parm_table_beta$z), df=abs(dfs) )
 	   parm_table_covs$dfs <- rep( 1, nrow( parm_table_covs) )
+	   parm_table_beta$p   <- 2*pt(-abs( parm_table_beta$z), df=abs(dfs) )
+	   parm_table_beta$lCI <- parm_table_beta$est - qt(0.975,df=parm_table_beta$dfs)*parm_table_beta$se
+	   parm_table_beta$uCI <- parm_table_beta$est + qt(0.975,df=parm_table_beta$dfs)*parm_table_beta$se 
+	   
+	} else { 
 	
-	} else if ( args_list$type_ses == "default" ) { 
+		parm_table_beta$p   <- 2 * pnorm( -abs( parm_table_beta$z ) )  
+		parm_table_beta$lCI <- parm_table_beta$est - qnorm(0.975)*parm_table_beta$se
+		parm_table_beta$uCI <- parm_table_beta$est + qnorm(0.975)*parm_table_beta$se 
 	
-		parm_table_beta$p  <- 2 * pnorm( -abs( parm_table_beta$z ) )  
-	
-	}
+	} 
 
 	#- combine tables and add final information:
 	parm_table_covs$index <- parm_table_covs$index + max( parm_table_beta$index )
 	parm_table <- rbind( parm_table_beta, parm_table_covs )
-	parm_table$lCI <- parm_table$est - 1.96*parm_table$se
-	parm_table$uCI <- parm_table$est + 1.96*parm_table$se 
 	
 	#- return parm_table
 	return( parm_table )
