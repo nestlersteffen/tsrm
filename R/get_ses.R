@@ -1,33 +1,5 @@
 
-get_cr2_meat <- function( clusters, B, X, V, ey, PHI, tol = 1e-10 ) {
-    
-	# arguments:
-	# B = iV%*%X in a rr-group
-	# X = predictor matrix in rr-group
-	# V = covariance matrix of all judgments in the group
-	# PHI = solve( t(X)%*%iV%*%X ) across all groups...!!!!
-
-    #- initialize empty MEAT matrix:
-    M <- matrix( 0, ncol(X), ncol(X) )
-    
-    #- compute the sum across person/dyad clusters:
-    for ( idx in clusters ) {
-        Vcc <- V[idx, idx, drop = FALSE]
-        Xc  <- X[idx, , drop = FALSE]
-        D   <- chol( Vcc )                          # t(D) %*% D = Vcc
-        C   <- D %*% ( Vcc - Xc %*% PHI %*% t(Xc) ) %*% t(D)
-        ev  <- eigen( C, symmetric = TRUE )
-        d   <- ifelse( ev$values > tol, 1 / sqrt( ev$values ), 0 )   # Pseudoinverse
-        Cmh <- ev$vectors %*% ( d * t( ev$vectors ) )
-        A   <- t(D) %*% Cmh %*% D
-        u   <- crossprod( B[idx, , drop = FALSE], A %*% ey[idx] )
-        M   <- M + tcrossprod( u )
-    }
-    return( M )
-
-}
-
-get_ses_beta_singlegroup <- function( parm_list=NULL, parm_table_covs=NULL, 
+get_ses_information <- function( parm_list=NULL, parm_table_covs=NULL, 
 	np=NULL, nd=NULL, nt=NULL, nv=NULL, 
 	y=NULL, X=NULL, Zg=NULL, Zp=NULL, Zd=NULL, Zt=NULL, 
 	perm_p=NULL, perm_d=NULL, perm_t=NULL,
@@ -35,8 +7,7 @@ get_ses_beta_singlegroup <- function( parm_list=NULL, parm_table_covs=NULL,
 	args_list=FALSE, sigma_derivatives=NULL )
 {
 	#- compute V and iV:
-    V <- Zp %*% SIGMA_P %*% t(Zp) +
-         Zd %*% SIGMA_D %*% t(Zd)
+    V <- Zp %*% SIGMA_P %*% t(Zp) + Zd %*% SIGMA_D %*% t(Zd)
 
     if ( ncol(Zt) > 0 ) {
         V <- V + Zt %*% SIGMA_T %*% t(Zt)
@@ -44,20 +15,71 @@ get_ses_beta_singlegroup <- function( parm_list=NULL, parm_table_covs=NULL,
     if ( ncol(Zg) > 0 ) {
         V <- V + Zg %*% SIGMA_G %*% t(Zg)
     }
-	iV <- base::solve( V )
+    iV <- base::solve( V )
 
 	#- compute A and B:
 	B <- iV%*%X 
 	A <- crossprod( X, B )
 
-	#- Satterthwaite?
-	if ( args_list$type_ses == "sw") {
+	#- do we need the residuals?
+	ey <- if ( args_list$type_vcov == "default" ) NULL else as.vector( y - X%*%BETA ) 
+
+	#- things for cr0
+	cluster <- NULL 
+	if ( args_list$type_vcov %in% c("cr0","cr2") ) {
+
+		# compute the group-specific residual:
+		ey <- as.vector( y - X%*%BETA ) 
+
+		if ( args_list$type_cluster == "group" ) {
+
+			cluster <- list( list( idx = seq_along( ey ), sign = +1 ) )
+
+		} else if ( args_list$type_cluster == "dyadic" ) {
+
+			# compute mask matrices for persons and dyads (which entries in y are correlated )
+			JP <- ( diag( 1, np ) %x% matrix( 1, nv*2, nv*2 ) )[perm_p, perm_p]
+			JD <- ( diag( 1, nd ) %x% matrix( 1, nv*2, nv*2 ) )[perm_d, perm_d]
+
+			# get matrix with cluster indices (these are doubled in the matrix:
+			Zpers <- Zp %*% JP[,seq_len(ncol(JP)) %% 2 == 0]
+			Zdyad <- Zd %*% JD[,seq_len(ncol(JD)) %% 2 == 0]
+
+			# get row indices for person and dyad clusters; add whether it is a person
+			# or dyad cluster by a "sign" in c(1,-1)
+			cl_pers <- Filter( length, lapply( seq_len( ncol(Zpers) ), # list( idx=which( Zpers[,k] == 1 ), sign=1 ) ) )
+				function(k) {
+					idx <- which( Zpers[,k] == 1 )
+					if ( !identical(idx, integer(0)) ) return( list( idx=idx, sign=1 ) ) else NULL
+				} )
+			)
+			cl_dyad <- Filter( length, lapply( seq_len( ncol(Zdyad) ), # function(k) list( idx=which( Zdyad[,k] == 1 ), sign=-1 ) ) )
+				function(k) {
+					idx <- which( Zdyad[,k] == 1 )
+					if ( !identical(idx, integer(0)) ) return( list( idx=idx, sign=-1 ) ) else NULL 
+				} )
+			)
+			cluster <- c( cl_pers, cl_dyad )
+
+		}
+
+		# old code fopr cr0: use with full JP and JD!
+		# get matrix S: 
+		# S  <- Zp %*% JP %*% t( Zp ) - Zd %*% JD %*% t( Zd )
+		
+		# compute the meat matrix M:
+		# M <- crossprod( B, ( tcrossprod( ey ) * S ) %*% B )
+
+	}	
+
+	#- things for Satterthwaite?
+	BZmat <- NULL
+	if ( args_list$type_df == "sw") {
 		
 		#- compute gradient components
-  		NP  	 <- max( parm_table_covs$index)
-  		NOP 	 <- nrow( parm_table_covs ) 
-  		out      <- array( 0, dim = c( ncol( A ), nrow(A), NP + 1 ) )
-  		out[,,1] <- A
+  		NP    <- max( parm_table_covs$index)
+  		NOP   <- nrow( parm_table_covs ) 
+  		BZmat <- array( 0, dim = c( ncol( A ), nrow(A), NP ) )
 
   		#- we pre-compute some things:
   		if (ncol(Zg) > 0) { BZg <- crossprod(B,Zg) }
@@ -95,39 +117,125 @@ get_ses_beta_singlegroup <- function( parm_list=NULL, parm_table_covs=NULL,
                 pre <- BZg
             }
 
-		    # V_DERIVE <- Z%*%tmp%*%t(Z)
-		    # out[,,nn+1] <- crossprod( B, V_DERIVE )%*%B
-		    out[,,index_nn+1] <- out[,,index_nn+1] + tcrossprod( pre%*%tmp, pre )
+		    BZmat[,,index_nn] <- BZmat[,,index_nn] + tcrossprod( pre%*%tmp, pre )
 		}
 
-	} else if ( args_list$type_ses == "cr0" ) {
-
-		# compute the group-specific residual:
-		ey <- as.vector( y - X%*%BETA ) 
-
-		# compute mask matrices for persons and dyads (which entries in y are correlated )
-		JP <- ( diag( 1, np ) %x% matrix( 1, nv*2, nv*2 ) )[perm_p, perm_p]
-		JD <- ( diag( 1, nd ) %x% matrix( 1, nv*2, nv*2 ) )[perm_d, perm_d]
-
-		# get matrix S:
-		S  <- Zp %*% JP %*% t( Zp ) - Zd %*% JD %*% t( Zd )
-		
-		# compute the meat matrix:
-		M <- crossprod( B, ( tcrossprod( ey ) * S ) %*% B )
-
-		# save in array:
-		out <- array( 0, dim = c( ncol( A ), nrow(A), 2 ) )
-		out[,,1] <- A
-		out[,,2] <- M
-	
-	} else if ( args_list$type_ses == "default" ) { 
-		
-		out <- array( 0, dim = c( ncol( A ), nrow(A), 1 ) )
-		out[,,1] <- A
-	
 	}
-	
+
+	#- save all relevant elements in a list and then return it:
+	out <- list( V = V, B = B, A = A, X = X, ey = ey, BZmat = BZmat, cluster = cluster )
 	return( out )
+}
+
+# this function compute the inverse square root of a matrix;
+# taken from Imbens and Kolesar (2016) and the R package CR2
+# see https://github.com/flh3/CR2/blob/master/R/S3-methods.R
+
+mat_sqrt_inverse <- function( mat, tol=1e-10 ) 
+{
+	ev  <- eigen( mat, symmetric = TRUE )
+    d   <- ifelse( ev$values > tol, 1 / sqrt( ev$values ), 0 )  
+    return( ev$vectors %*% ( d * t( ev$vectors ) ) )
+}
+
+get_cr2_adjustment <- function( Vcc=NULL, Xc=NULL, PHI=NULL ) 
+{
+    Ecc <- Vcc - Xc %*% PHI %*% t(Xc)      # E[e_c e_c^T] unter dem Modell
+    Dc  <- chol( Vcc )                     # t(Dc) %*% Dc = Vcc
+    Cc  <- Dc %*% Ecc %*% t(Dc)
+    t(Dc) %*% mat_sqrt_inverse( Cc ) %*% Dc
+}
+
+get_meat_cr <- function( cache=NULL, PHI=NULL, adjust=NULL ) 
+{
+    
+    MEAT <- 0
+	
+	#- iterate across groups:
+	for ( group in cache ) {
+
+		#- iterate across clusters in a specific group
+		for ( cluster in group$cluster ) {
+        
+        	#- get indices of clusters:
+        	idx <- cluster$idx
+        	
+        	#- get the cluster-specific residual
+        	r <- group$ey[idx]
+            
+            #- do we have to adjust the residual according to cr2 or cr3?
+            if ( adjust == "cr2" ) {
+            	Ac  <- get_cr2_adjustment( group$V[idx,idx,drop=FALSE], group$X[idx,,drop=FALSE], PHI )
+		        r   <- Ac %*% r
+            }
+
+			#- compute u = B%*%r in the cr formula:
+			u <- crossprod( group$B[idx,,drop=FALSE], r )
+        	
+        	#- add or subtract u%*%t(u) of cluster to the MEAT matrix:
+			MEAT <- MEAT + cluster$sign * tcrossprod( u )
+    	
+    	}
+
+    }
+
+    return( MEAT )
+
+}
+
+get_degrees_of_freedom <- function( cache=NULL, vcov_covs=NULL, PHI=NULL, type=NULL )
+{
+
+	#- initialize dfs:
+	p   <- dim( PHI )[1]
+	dfs <- rep(0,p)
+
+	#- some prelims:
+	cmat <- diag(1,p) 
+
+	if ( type == "sw" ) {
+		
+		#- sum the gradient matrices across groups:
+		BZsum <- Reduce( "+", lapply( cache, '[[', "BZmat" ) )
+		
+	   	for (pp in seq(p) ) {
+	   
+	      	cvec <- cmat[,pp]
+	      	#- get gradient
+	      	gr <- rep( 0, dim( BZsum )[3] )
+			for ( gg in seq( length( gr ) ) ) {
+	      		gr[gg] <- (t(cvec)%*%(PHI%*%BZsum[,,gg]%*%PHI))%*%cvec 
+	      	}
+	      	#- get approximate dfs
+	      	dfs[pp] <- (2*(t(cvec)%*%PHI%*%cvec)^2)/(t(gr)%*%vcov_covs%*%gr)
+	   } 
+	
+	} else if ( type == "bm" ) {
+
+		for (pp in seq(p) ) {
+	   
+	      	cvec <- cmat[,pp]
+
+	      	d <- numeric(0); Amat <- NULL
+    		for ( group in cache ) { 
+    			for ( cl in group$cluster ) {
+			        idx  <- cl$idx
+			        Vcc  <- group$V[idx, idx, drop=FALSE]
+			        Xc   <- group$X[idx, , drop=FALSE]
+			        Ac   <- get_cr2_adjustment( Vcc, Xc, PHI )
+			        p    <- t(Ac) %*% group$B[idx, , drop=FALSE] %*% PHI %*% cvec
+			        d    <- c( d, crossprod( p, Vcc %*% p ) )
+			        Amat <- cbind( Amat, crossprod( Xc, p ) )
+			    }
+			}
+		    #- get approximate dfs
+		    Omega   <- diag( d, length(d) ) - t(Amat) %*% PHI %*% Amat
+		    dfs[pp] <- sum( diag( Omega ) )^2 / sum( Omega^2 )
+		
+		}
+	}
+
+	return( dfs )
 }
 
 #- function to compute standard errors for the variables:
@@ -172,9 +280,7 @@ get_ses <- function( parm=NULL, parm_table=NULL, parm_list=NULL, data_list=NULL,
 	parm_table_covs$est <- parm[-idx]
 	parm_table_covs$se  <- ses_covs
 	parm_table_covs$z   <- with( parm_table_covs, est/se )   
-	parm_table_covs$p   <- 2 * pnorm( -abs( parm_table_covs$z ) )
-	parm_table_covs$lCI <- parm_table_covs$est - 1.96*parm_table_covs$se
-	parm_table_covs$uCI <- parm_table_covs$est + 1.96*parm_table_covs$se 
+	parm_table_covs$dfs <- rep( Inf, nrow( parm_table_covs ) )
 
 	#- now we compute the standard errors for the fixed effects:
   	groupinfo <- data_list[["groupinfo"]]
@@ -214,9 +320,9 @@ get_ses <- function( parm=NULL, parm_table=NULL, parm_list=NULL, data_list=NULL,
 
 	#- get no. groups:
 	ngroups <- nrow( groupinfo )
-	result  <- vector( "list", ngroups )
-
-	#- compute group-specific components:
+	
+	#- 1. get all the relevant information for each group
+	cache <- vector( "list", ngroups )
 	for ( ng in seq( ngroups ) ) {
 
 		#- get indices:
@@ -228,7 +334,7 @@ get_ses <- function( parm=NULL, parm_table=NULL, parm_list=NULL, data_list=NULL,
 		Zt_ng <- if (ncol(Zt) > 0) Zt[idx1:idx2, ] else matrix(0, nrow = idx2 - idx1 + 1, ncol = 0)
 
 		#- compute betas in groups
-		result[[ ng ]] <- get_ses_beta_singlegroup( parm_list=parm_list,
+		cache[[ ng ]] <- get_ses_information( parm_list=parm_list,
 			parm_table_covs=parm_table_covs,np=np, nd=nd, nt=nt, nv=nv,
 			y=y[idx1:idx2], X=X[idx1:idx2,], Zg=Zg_ng, Zp=Zp[idx1:idx2,], Zd=Zd[idx1:idx2,], 
 			Zt=Zt_ng, perm_p=perm_p, perm_d=perm_d, perm_t=perm_t,
@@ -236,51 +342,37 @@ get_ses <- function( parm=NULL, parm_table=NULL, parm_list=NULL, data_list=NULL,
 			args_list=args_list, sigma_derivatives=sigma_derivatives )
 	}
 
-	#- compute sum of matrices:
-	result <- Reduce( "+", lapply( result, function( x ) x ) )
+	#- 2. compute the global BREAD matrix:
+	BREAD <- base::solve( Reduce( "+", lapply( cache, `[[`, "A" ) ) )
+
+	#- 3. get the covariance matrix
+	vcov_beta <- switch( args_list$type_vcov,
+        default = BREAD,
+        cr0     = BREAD %*% get_meat_cr( cache=cache, PHI=BREAD, adjust="cr0" ) %*% BREAD,
+        cr2     = BREAD %*% get_meat_cr( cache=cache, PHI=BREAD, adjust="cr2" ) %*% BREAD )
+
+	#- 4. compute degrees of freedom:
+	dfs_beta <- switch( args_list$type_df,
+        z  = rep( Inf, ncol( BREAD ) ),
+        sw = get_degrees_of_freedom( cache=cache, vcov_covs=vcov_covs, PHI=BREAD, type="sw" ),
+        bm = get_degrees_of_freedom( cache=cache, vcov_covs=vcov_covs, PHI=BREAD, type="bm" ) )
+
+    #- 5. compute standard errors and specific things for parm_table_beta:
+    ses_beta  <- sqrt( diag( vcov_beta ) )
 	
-	#- compute standard errors:
-	BREAD <- base::solve( result[,,1] )
-	vcov_beta <- if ( args_list$type_ses == "default" ) BREAD else BREAD %*% result[,,2] %*% BREAD
-	ses_beta  <- sqrt( diag( vcov_beta ) )
 	parm_table_beta$est <- parm[idx]
 	parm_table_beta$se  <- ses_beta
 	parm_table_beta$z   <- with( parm_table_beta, est/se )
+	parm_table_beta$dfs <- dfs_beta
 	
-	#- for the p-value we use the standard test or the Sattertwhaite approximation
-	if ( args_list$type_ses == "sw" ) {
-		
-		p    <- ncol(X)
-		cmat <- diag(1,p) 
-	   	dfs  <- rep(0,p)
-	   	for (pp in seq(p) ) {
-	      	cvec <- cmat[,pp]
-	      	#- get gradient
-	      	gr <- rep( 0, dim( result )[3] - 1 )
-			for ( gg in seq( length( gr ) ) ) {
-	      		gr[gg] <- (t(cvec)%*%(vcov_beta%*%result[,,gg+1]%*%vcov_beta))%*%cvec 
-	      	}
-	      	#- get approximate dfs
-	      	dfs[pp] <- (2*(t(cvec)%*%vcov_beta%*%cvec)^2)/(t(gr)%*%vcov_covs%*%gr)
-	   } 
-	   parm_table_beta$dfs <- dfs
-	   parm_table_covs$dfs <- rep( 1, nrow( parm_table_covs) )
-	   parm_table_beta$p   <- 2*pt(-abs( parm_table_beta$z), df=abs(dfs) )
-	   parm_table_beta$lCI <- parm_table_beta$est - qt(0.975,df=parm_table_beta$dfs)*parm_table_beta$se
-	   parm_table_beta$uCI <- parm_table_beta$est + qt(0.975,df=parm_table_beta$dfs)*parm_table_beta$se 
-	   
-	} else { 
-	
-		parm_table_beta$p   <- 2 * pnorm( -abs( parm_table_beta$z ) )  
-		parm_table_beta$lCI <- parm_table_beta$est - qnorm(0.975)*parm_table_beta$se
-		parm_table_beta$uCI <- parm_table_beta$est + qnorm(0.975)*parm_table_beta$se 
-	
-	} 
-
-	#- combine tables and add final information:
+	#- 6. combine tables and add final things:
 	parm_table_covs$index <- parm_table_covs$index + max( parm_table_beta$index )
 	parm_table <- rbind( parm_table_beta, parm_table_covs )
-	
+
+	parm_table$p   <- 2*pt(-abs( parm_table$z), df=abs(parm_table$dfs) )
+	parm_table$lCI <- parm_table$est - qt(0.975,df=parm_table$dfs)*parm_table$se
+	parm_table$uCI <- parm_table$est + qt(0.975,df=parm_table$dfs)*parm_table$se 
+	  
 	#- return parm_table
 	return( parm_table )
 }

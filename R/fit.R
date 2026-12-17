@@ -21,6 +21,16 @@ fit_model <- function( parm_table=NULL, parm_list=NULL, data_list=NULL, args_lis
 	converged    <- FALSE
 	warning_vcov <- TRUE
 
+	#- some additional checks:
+	# if ( type_vcov %in% c("cr0","cr2") ) {
+	#     if ( cluster == "dyadic" && ncol(Zg) > 0 )
+	#         stop( "Mit Gruppen-Zufallseffekt nur cluster = 'group' möglich." )
+	#     if ( cluster == "group" && ngroups == 1 )
+	#         stop( "cluster = 'group' braucht mehrere Gruppen; cluster = 'dyadic' verwenden." )
+	#     if ( cluster == "group" && ngroups < 20 )
+	#         warning( "Wenige Gruppen: robuste SEs nach Gruppe können unzuverlässig sein." )
+	# }
+
 	#- ---------------------------
 	#-     fit the model
 

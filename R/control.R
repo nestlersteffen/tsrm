@@ -6,7 +6,9 @@ make_args_list <- function(
 	random_group = FALSE,
 	fixed_group = FALSE,
 	constrained = FALSE,
-	type_ses = "default", # sw = Satterthwaite
+	type_vcov = "default", # alternative: cr0, cr2
+	type_df = "z", # sw=Satterthwaite, bm=?
+	type_cluster = "dyadic", # group
 	n_threads = 1L,
 	starts = "none",
 	large = FALSE,
@@ -51,8 +53,12 @@ make_args_list <- function(
 	# 	large    <- FALSE
 	# }
 
-	if ( constrained & type_ses != "default" ) {
-		stop("'constrained' only available with 'default' standard errors.")
+	if ( constrained & type_vcov != "default" ) {
+		stop("'constrained' only available with 'default' vcov matrix.")
+	}
+
+	if ( constrained & type_df != "z" ) {
+		stop("'constrained' only available with 'z' degrees of freedom.")
 	}
 
 	#- make args for ML estimation:
@@ -110,7 +116,9 @@ make_args_list <- function(
 		n_threads = 1L,
 		starts = starts,
 		large = large,
-		type_ses = type_ses,
+		type_vcov = type_vcov,
+		type_df = type_df,
+		type_cluster = type_cluster,
 		nlminb_ctrl = nlminb_args,
 		mcmc_args = mcmc_args,
 		raneffs_type = raneffs_type,
